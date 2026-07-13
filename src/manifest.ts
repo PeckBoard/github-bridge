@@ -1,0 +1,165 @@
+// The plugin manifest JSON body — identity, hooks, settings schema, permissions,
+// and the MCP tools the plugin contributes to the worker server.
+
+const DESCRIPTION =
+  "GitHub bridge: sync GitHub issues with PeckBoard kanban cards. " +
+  "MCP tools (gh_import_issues, gh_sync_card, gh_link_pr, gh_status) let agents " +
+  "drive import and sync; the card.step.after hook auto-closes issues when a " +
+  "card reaches a terminal step. No polling in v1 — inbound sync happens when " +
+  "an agent calls the tools.";
+const VERSION = "0.1.0";
+const REPOSITORY = "https://github.com/PeckBoard/github-bridge";
+
+export function manifestJson(): string {
+  const manifest = {
+    description: DESCRIPTION,
+    version: VERSION,
+    repository: REPOSITORY,
+
+    hooks: ["mcp.tool.invoke", "card.step.after"],
+
+    permissions: ["provide_mcp_tools", "http_request", "data_store", "cards_write"],
+
+    settings: [
+      {
+        key: "github_token",
+        title: "GitHub token",
+        type: "string",
+        secret: true,
+        description:
+          "GitHub personal access token or fine-grained token with repo/issues read+write scope.",
+        placeholder: "ghp_…",
+      },
+      {
+        key: "repo",
+        title: "Repository",
+        type: "string",
+        description: "GitHub repository in owner/name format, e.g. acme/my-app.",
+        placeholder: "owner/repo",
+      },
+      {
+        key: "project_id",
+        title: "PeckBoard project ID",
+        type: "string",
+        description: "ID of the PeckBoard project where imported cards are created.",
+        placeholder: "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx",
+      },
+      {
+        key: "label_filter",
+        title: "Label filter",
+        type: "string",
+        description:
+          "Optional: only import issues that have this label (comma-separated for multiple). " +
+          "Leave empty to import all open issues.",
+        placeholder: "peckboard",
+      },
+      {
+        key: "auto_close_on_done",
+        title: "Auto-close on done",
+        type: "boolean",
+        default: true,
+        description:
+          "When enabled, closing a mapped card (terminal step) automatically closes " +
+          "the linked GitHub issue and posts a completion comment.",
+      },
+      {
+        key: "import_step",
+        title: "Import step",
+        type: "string",
+        default: "backlog",
+        description:
+          "Workflow step to assign newly-imported cards. Defaults to 'backlog'.",
+        placeholder: "backlog",
+      },
+      {
+        key: "github_api_base",
+        title: "GitHub API base URL",
+        type: "url",
+        default: "https://api.github.com",
+        description:
+          "Base URL for the GitHub REST API. Override for GitHub Enterprise or tests.",
+        placeholder: "https://api.github.com",
+      },
+    ],
+
+    mcp_tools: [
+      {
+        name: "gh_import_issues",
+        description:
+          "List open GitHub issues for the configured repository and create one PeckBoard card " +
+          "per unmapped issue. Each card title is '#<number> <issue title>'; the description " +
+          "includes the issue body and a link. Already-mapped issues are skipped. " +
+          "Returns a summary: how many were imported vs skipped.",
+        input_schema: {
+          type: "object",
+          properties: {
+            state: {
+              type: "string",
+              enum: ["open", "closed", "all"],
+              description: "Issue state filter. Defaults to 'open'.",
+            },
+            labels: {
+              type: "string",
+              description:
+                "Comma-separated label names to filter by. Overrides the label_filter setting.",
+            },
+          },
+          additionalProperties: false,
+        },
+      },
+      {
+        name: "gh_sync_card",
+        description:
+          "Sync a PeckBoard card with its mapped GitHub issue: post a comment on the issue " +
+          "with the card's current step, and close the issue if the card is in a terminal step. " +
+          "Also pulls the issue's latest title and body back to the card via peckboard_update_card. " +
+          "Requires the card to have a mapping (import it first with gh_import_issues, or link it manually).",
+        input_schema: {
+          type: "object",
+          properties: {
+            card_id: {
+              type: "string",
+              description: "PeckBoard card ID to sync.",
+            },
+          },
+          required: ["card_id"],
+          additionalProperties: false,
+        },
+      },
+      {
+        name: "gh_link_pr",
+        description:
+          "Record a pull request link in the issue mapping and post a comment on the GitHub issue " +
+          "referencing the PR. Use this to associate a PR with the card's mapped issue.",
+        input_schema: {
+          type: "object",
+          properties: {
+            card_id: {
+              type: "string",
+              description: "PeckBoard card ID whose mapped issue should be linked.",
+            },
+            pr_number: {
+              type: "number",
+              description: "GitHub pull request number to link.",
+            },
+          },
+          required: ["card_id", "pr_number"],
+          additionalProperties: false,
+        },
+      },
+      {
+        name: "gh_status",
+        description:
+          "Report the plugin's configuration status: whether token/repo/project_id are set, " +
+          "how many issue↔card mappings exist, and the GitHub API rate-limit remaining for " +
+          "the configured token.",
+        input_schema: {
+          type: "object",
+          properties: {},
+          additionalProperties: false,
+        },
+      },
+    ],
+  };
+  return JSON.stringify(manifest);
+}
