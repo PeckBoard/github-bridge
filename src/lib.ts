@@ -3,6 +3,7 @@
 
 import { importIssues, syncCard, linkPr, ghStatus } from "./tools";
 import { handleCardStepAfter } from "./hook";
+import { serveAuthed } from "./http";
 
 export function dispatch(hook: string, payload: any): string {
   switch (hook) {
@@ -10,6 +11,8 @@ export function dispatch(hook: string, payload: any): string {
       handleCardStepAfter(payload);
       return JSON.stringify({ verdict: "skip" });
 
+    case "http.request.authed":
+      return serveAuthed(payload);
     case "mcp.tool.invoke":
       return handleInvoke(payload);
 

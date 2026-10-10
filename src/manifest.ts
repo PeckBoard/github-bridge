@@ -5,9 +5,9 @@ const DESCRIPTION =
   "GitHub bridge: sync GitHub issues with PeckBoard kanban cards. " +
   "MCP tools (gh_import_issues, gh_sync_card, gh_link_pr, gh_status) let agents " +
   "drive import and sync; the card.step.after hook auto-closes issues when a " +
-  "card reaches a terminal step. No polling in v1 — inbound sync happens when " +
-  "an agent calls the tools.";
-const VERSION = "0.1.0";
+  "card reaches a terminal step. PRs linked to cards feed the dashboard PRs & CI " +
+  "widget (live state, checks and review, cached 60s).";
+const VERSION = "0.2.0";
 const REPOSITORY = "https://github.com/PeckBoard/github-bridge";
 
 export function manifestJson(): string {
@@ -16,9 +16,25 @@ export function manifestJson(): string {
     version: VERSION,
     repository: REPOSITORY,
 
-    hooks: ["mcp.tool.invoke", "card.step.after"],
+    hooks: ["mcp.tool.invoke", "card.step.after", "http.request.authed"],
 
-    permissions: ["provide_mcp_tools", "http_request", "data_store", "cards_write"],
+    // A PRs & CI refresh makes up to 4 GitHub calls per open linked PR; the
+    // extism 2s default would trap mid-refresh. Core clamps to its max.
+    call_timeout_secs: 120,
+
+    // The dashboard PRs & CI widget's feed.
+    ui_routes: [
+      "GET /api/plugin-ui/github-bridge/prs",
+      "POST /api/plugin-ui/github-bridge/refresh",
+    ],
+
+    permissions: [
+      "provide_mcp_tools",
+      "http_request",
+      "data_store",
+      "cards_write",
+      "user_authority", // serve the authenticated PRs & CI widget routes
+    ],
 
     settings: [
       {
@@ -129,18 +145,25 @@ export function manifestJson(): string {
       {
         name: "gh_link_pr",
         description:
-          "Record a pull request link in the issue mapping and post a comment on the GitHub issue " +
-          "referencing the PR. Use this to associate a PR with the card's mapped issue.",
+          "Link a pull request to a PeckBoard card so it shows on the dashboard PRs & CI widget. " +
+          "If the card has a mapped GitHub issue in the configured repo, the PR is recorded in the " +
+          "mapping and a comment referencing it is posted on the issue; otherwise (or when `repo` " +
+          "names another repository) the link is stored without commenting.",
         input_schema: {
           type: "object",
           properties: {
             card_id: {
               type: "string",
-              description: "PeckBoard card ID whose mapped issue should be linked.",
+              description: "PeckBoard card ID to link the PR to.",
             },
             pr_number: {
               type: "number",
               description: "GitHub pull request number to link.",
+            },
+            repo: {
+              type: "string",
+              description:
+                "Repository of the PR in owner/name format. Defaults to the configured repo.",
             },
           },
           required: ["card_id", "pr_number"],

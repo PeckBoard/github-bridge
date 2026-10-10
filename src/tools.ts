@@ -35,6 +35,7 @@ import {
   prLinkComment,
   syncComment,
 } from "./github";
+import { addPrLink, invalidatePrCache } from "./prs";
 
 // ── config helpers ────────────────────────────────────────────────────────────
 
@@ -224,15 +225,34 @@ export function syncCard(args: { card_id: string }): unknown {
 
 // ── gh_link_pr ────────────────────────────────────────────────────────────────
 
-export function linkPr(args: { card_id: string; pr_number: number }): unknown {
-  const cfg = loadConfig();
-  if ("error" in cfg) return { error: cfg.error };
+export function linkPr(args: { card_id: string; pr_number: number; repo?: string }): unknown {
+  const explicitRepo = typeof args.repo === "string" ? args.repo.trim() : "";
+  if (explicitRepo && !/^[\w.-]+\/[\w.-]+$/.test(explicitRepo)) {
+    return { error: "repo must be in owner/name format" };
+  }
+  if (!Number.isInteger(args.pr_number) || args.pr_number <= 0) {
+    return { error: "pr_number must be a positive integer" };
+  }
 
   const store = hostStore();
   const mapping = findMappingByCard(store, args.card_id);
-  if (!mapping) {
-    return { error: `No GitHub issue mapping found for card ${args.card_id}` };
+  const configuredRepo = String(getSetting("repo") ?? "");
+  const sameRepo = !explicitRepo || explicitRepo.toLowerCase() === configuredRepo.toLowerCase();
+
+  // Cards without an issue mapping (or PRs in another repo) get a standalone
+  // link — no issue to comment on. Feeds the dashboard PRs & CI widget.
+  if (!mapping || !sameRepo) {
+    const repo = explicitRepo || configuredRepo;
+    if (!repo.includes("/")) {
+      return { error: "repo is not configured — pass repo (owner/name)" };
+    }
+    addPrLink(store, args.card_id, repo, args.pr_number);
+    invalidatePrCache(store);
+    return { ok: true, repo, pr_number: args.pr_number, issue_number: null };
   }
+
+  const cfg = loadConfig();
+  if ("error" in cfg) return { error: cfg.error };
 
   // Record PR in mapping
   const prNumbers = [...(mapping.pr_numbers ?? [])];
@@ -240,6 +260,7 @@ export function linkPr(args: { card_id: string; pr_number: number }): unknown {
     prNumbers.push(args.pr_number);
   }
   putMapping(store, { ...mapping, pr_numbers: prNumbers });
+  invalidatePrCache(store);
 
   // Post comment on issue
   try {

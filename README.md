@@ -11,7 +11,7 @@ Peckboard WASM plugin that syncs **GitHub issues** with kanban cards. An agent d
 | `gh_status` | Settings sanity check, mapping count, GitHub rate-limit remaining |
 | `gh_import_issues` | List open issues → create one card per unmapped issue |
 | `gh_sync_card` | Push card state to the mapped issue (comment + close if terminal); pull title/body back to the card |
-| `gh_link_pr` | Record a PR link in the mapping and post a comment on the issue |
+| `gh_link_pr` | Link a PR to a card (shown on the dashboard PRs & CI widget); comments on the mapped issue when there is one |
 
 ## Build
 
@@ -72,10 +72,19 @@ Pulls the latest issue title/body back to the card and posts a comment on the Gi
 ### Link a pull request
 
 ```
-gh_link_pr { "card_id": "<uuid>", "pr_number": 42 }
+gh_link_pr { "card_id": "<uuid>", "pr_number": 42, "repo": "owner/name" }
 ```
 
-Records the PR number in the issue mapping and posts a comment on the GitHub issue referencing the PR.
+Links the PR to the card. If the card has a mapped issue in the configured repo, the PR is recorded in the mapping and a comment referencing it is posted on the issue. Otherwise (no mapping, or `repo` names another repository) the link is stored without commenting. `repo` defaults to the configured repo.
+
+## PRs & CI Dashboard Feed
+
+PRs linked with `gh_link_pr` feed the Peckboard dashboard's **PRs & CI** widget (core 0.1.83+) through two authenticated routes:
+
+- `GET /api/plugin-ui/github-bridge/prs` — `{configured, prs, error}`; each row carries the card (`card_id`, `card_title`, `project_id`), `repo`, `number`, `title`, `url`, `state` (`open`/`closed`/`merged`), `draft`, `author`, `updated_at`, `checks` (`state` + passed/failed/pending, from check runs and commit statuses) and `review` (`approved`/`changes_requested`/`review_required`/null). Newest first, max 50.
+- `POST /api/plugin-ui/github-bridge/refresh` — forces a refetch, same shape.
+
+The snapshot is cached in the plugin store for 60 seconds; merged/closed PRs are only refetched on a forced refresh. No token → `{configured: false, prs: []}`. A GitHub failure returns the last cached rows plus `error`. The token needs **Pull requests**, **Checks** and **Commit statuses** read access.
 
 ### Check status
 
