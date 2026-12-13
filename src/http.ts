@@ -1,7 +1,7 @@
 // Authenticated app-UI endpoints (`http.request.authed`) under
 // /api/plugin-ui/github-bridge/* — the dashboard PRs & CI widget's feed.
 
-import { getSetting, httpRequest, storePut, storeGet, storeList, listCards } from "./host";
+import { getSetting, readToken, httpRequest, storePut, storeGet, storeList, listCards } from "./host";
 import { MappingStore } from "./mapping";
 import { CardInfo, PrDeps, getPrs } from "./prs";
 
@@ -30,10 +30,10 @@ function hostDeps(): PrDeps {
   return {
     store: hostStore(),
     config: () => {
-      const token = getSetting("github_token");
-      if (!token) return null;
+      const token = readToken();
+      if ("error" in token) return null;
       return {
-        token: String(token),
+        token: token.token,
         repo: String(getSetting("repo") ?? ""),
         apiBase: String(getSetting("github_api_base") ?? "https://api.github.com"),
       };

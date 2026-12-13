@@ -4,6 +4,7 @@
 
 import {
   getSetting,
+  readToken,
   httpRequest,
   storePut,
   storeGet,
@@ -40,12 +41,12 @@ import { addPrLink, invalidatePrCache } from "./prs";
 // ── config helpers ────────────────────────────────────────────────────────────
 
 function loadConfig(): GithubConfig | { error: string } {
-  const token = getSetting("github_token");
+  const token = readToken();
+  if ("error" in token) return { error: token.error };
   const repo = getSetting("repo");
   const apiBase = getSetting("github_api_base") ?? "https://api.github.com";
-  if (!token) return { error: "github_token is not configured" };
   if (!repo || !String(repo).includes("/")) return { error: "repo is not configured (expected owner/name)" };
-  return { token: String(token), repo: String(repo), apiBase: String(apiBase) };
+  return { token: token.token, repo: String(repo), apiBase: String(apiBase) };
 }
 
 function hostStore(): MappingStore {
@@ -277,7 +278,10 @@ export function linkPr(args: { card_id: string; pr_number: number; repo?: string
 // ── gh_status ─────────────────────────────────────────────────────────────────
 
 export function ghStatus(): unknown {
-  const token = getSetting("github_token");
+  const read = readToken();
+  const token = "token" in read ? read.token : null;
+  const tokenError =
+    "error" in read && read.error !== "github_token is not configured" ? read.error : null;
   const repo = getSetting("repo");
   const projectId = getSetting("project_id");
   const apiBase = getSetting("github_api_base") ?? "https://api.github.com";
@@ -294,6 +298,7 @@ export function ghStatus(): unknown {
         ...(repo ? [] : ["repo"]),
         ...(projectId ? [] : ["project_id"]),
       ],
+      ...(tokenError ? { token_error: tokenError } : {}),
       mapping_count: count,
     };
   }

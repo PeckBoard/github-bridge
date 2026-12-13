@@ -1,6 +1,6 @@
 # github-bridge
 
-Peckboard WASM plugin that syncs **GitHub issues** with kanban cards. An agent drives import and sync via MCP tools; a lifecycle hook auto-closes issues when a card reaches a terminal step.
+Peckboard plugin (component SDK / TypeScript) that syncs **GitHub issues** with kanban cards. An agent drives import and sync via MCP tools; a lifecycle hook auto-closes issues when a card reaches a terminal step.
 
 **v1 limitation**: there is no polling. Inbound sync (issue changes → card) only happens when an agent calls `gh_sync_card`. Use a PeckBoard repeating task to invoke the tools on a schedule.
 
@@ -15,17 +15,35 @@ Peckboard WASM plugin that syncs **GitHub issues** with kanban cards. An agent d
 
 ## Build
 
-Requires [Node.js](https://nodejs.org) and the [extism-js](https://github.com/extism/js-pdk) compiler on `PATH`:
+Requires [Node.js](https://nodejs.org) 20+ and the `peck-plugin` tool of the Peckboard plugin SDK (on `PATH` or in `$PECK_PLUGIN`):
 
 ```bash
-cd peck-plugins/github-bridge
-./build.sh          # produces dist/plugin.wasm
-npm test            # run TS unit tests (no Extism runtime needed)
+npm ci
+npm test            # unit tests, including the dispatch over fake host functions
+npm run build       # peck-plugin-build → dist/github-bridge.wasm
+peck-plugin check --repo . dist/github-bridge.wasm
 ```
+
+CI (`.github/workflows/release.yml`) builds the component with the SDK's reusable workflow on pushes to `component-port` and on `v*` tags.
 
 ## Install
 
-Copy `dist/plugin.wasm` to your Peckboard data directory under `plugins/github-bridge.wasm`, then restart Peckboard. Approve the plugin in **Settings → Plugins**.
+Install **github-bridge** from the plugin registry in **Settings → Plugins** (Peckboard 0.2.0 or newer) and review the capabilities on the consent screen.
+
+## Capabilities
+
+From `manifest.json`:
+
+| Capability | Why |
+| --- | --- |
+| `store` | Issue ↔ card mappings, PR links and the PRs & CI cache |
+| `settings` | Read the repository, project, label filter and other settings |
+| `secrets` (`github_token`) | The GitHub token, sent as the Bearer header |
+| `http` | Host `api.github.com` and the origin in setting `github_api_base` (GitHub Enterprise Server); `lan` / `loopback` for a server on the local network or this machine |
+| `cards` | Create and update cards; `card.step.after` |
+| `user-authority` | Serve the authenticated PRs & CI routes |
+
+The operator may grant less: without the secret, the tools report `github_token cannot be read`; without `lan` / `loopback`, a GitHub Enterprise Server on a private address is refused. `GitHub API base URL` and the token can only be changed in Settings, never by the plugin.
 
 ## Token Scopes
 

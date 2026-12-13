@@ -1,25 +1,35 @@
-// FFI layer: the Peckboard core host functions this plugin calls, and the
-// host_call marshaling helper. Host calls are kept LAZY (inside functions) so
-// pure modules load under vitest without an Extism runtime.
+// The Peckboard host functions this plugin calls, through the component SDK.
+// `hostCall` throws `HostError` on a denial (`denied: …`), a failed operation
+// or an `{"error": …}` reply. Calls stay inside functions so the pure modules
+// load under vitest (tests install fakes with `setHostFunctionsForTesting`).
 
-type HostFn = (offset: bigint) => bigint;
+import { getSetting as sdkGetSetting, hostCall, httpRequest as sdkHttpRequest } from "peckboard-plugin-sdk";
 
-export function hostCall(name: string, input: unknown): any {
-  const f = (Host.getFunctions() as Record<string, HostFn>)[name];
-  const mem = Memory.fromString(JSON.stringify(input));
-  const out = f(mem.offset);
-  const parsed = JSON.parse(Memory.find(out).readString());
-  if (parsed && parsed.error !== undefined && parsed.error !== null) {
-    throw new Error(String(parsed.error));
-  }
-  return parsed;
-}
-
+/// One of this plugin's settings; `null` when unset (capability `settings`;
+/// `github_token` additionally needs `secrets`). Throws `HostError` when the
+/// grant does not cover it.
 export function getSetting(key: string): any {
-  const result = hostCall("peckboard_get_plugin_setting", { key });
-  return result?.value ?? null;
+  return sdkGetSetting(key);
 }
 
+/// The GitHub token, or an error message when it is unset or the operator's
+/// grant does not include the secret.
+export function readToken(): { token: string } | { error: string } {
+  let token: unknown;
+  try {
+    token = getSetting("github_token");
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    return {
+      error: `github_token cannot be read (${msg}); grant the secret to github-bridge in Settings → Plugins`,
+    };
+  }
+  if (!token) return { error: "github_token is not configured" };
+  return { token: String(token) };
+}
+
+/// Brokered HTTP (capability `http`; hosts `api.github.com` and the origin in
+/// setting `github_api_base`).
 export function httpRequest(input: {
   url: string;
   method?: string;
@@ -27,7 +37,7 @@ export function httpRequest(input: {
   body?: string;
   timeout_secs?: number;
 }): { status: number; body: string; truncated: boolean } {
-  return hostCall("peckboard_http_request", input);
+  return sdkHttpRequest(input);
 }
 
 export function storePut(collection: string, key: string, data: unknown): void {
@@ -67,9 +77,4 @@ export function updateCard(input: {
 export function listCards(input: { project_id?: string; step?: string }): any[] {
   const result = hostCall("peckboard_list_cards", input);
   return result?.cards ?? [];
-}
-
-export function listProjects(): any[] {
-  const result = hostCall("peckboard_list_projects", {});
-  return result?.projects ?? [];
 }

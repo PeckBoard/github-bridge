@@ -1,7 +1,7 @@
 // card.step.after hook: auto-close GitHub issues when a card reaches a
 // terminal step (done / wont_do) and auto_close_on_done is enabled.
 
-import { getSetting, httpRequest, storePut, storeGet, storeList } from "./host";
+import { getSetting, readToken, httpRequest, storePut, storeGet, storeList } from "./host";
 import {
   MAPPINGS_COLLECTION,
   Mapping,
@@ -43,13 +43,17 @@ export function handleCardStepAfter(payload: any): void {
   // Idempotent: don't close again if already recorded as closed.
   if (mapping.state === "closed") return;
 
-  const token = getSetting("github_token");
+  const token = readToken();
+  if ("error" in token) {
+    console.error(`github-bridge hook: ${token.error}`);
+    return;
+  }
   const repo = getSetting("repo");
   const apiBase = getSetting("github_api_base") ?? "https://api.github.com";
-  if (!token || !repo) return;
+  if (!repo) return;
 
   const cfg: GithubConfig = {
-    token: String(token),
+    token: token.token,
     repo: String(repo),
     apiBase: String(apiBase),
   };
