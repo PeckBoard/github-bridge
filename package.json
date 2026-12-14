@@ -1,6 +1,6 @@
 {
   "name": "peckboard-github-bridge-plugin",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Peckboard github-bridge plugin (component SDK / TypeScript) — sync GitHub issues with kanban cards via MCP tools, PRs & CI dashboard feed",
   "type": "module",

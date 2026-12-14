@@ -1,7 +1,7 @@
 {
   "id": "github-bridge",
   "name": "GitHub Bridge",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "GitHub bridge: sync GitHub issues with PeckBoard kanban cards. MCP tools (gh_import_issues, gh_sync_card, gh_link_pr, gh_status) let agents drive import and sync; the card.step.after hook auto-closes issues when a card reaches a terminal step. PRs linked to cards feed the dashboard PRs & CI widget (live state, checks and review, cached 60s).",
   "concurrency": 1,
   "deadline_secs": 120,
@@ -9,8 +9,7 @@
   "network": {
     "hosts": ["api.github.com"],
     "origin_settings": ["github_api_base"],
-    "lan": true,
-    "loopback": true
+    "lan": true
   },
   "secrets": ["github_token"],
   "hooks": ["mcp.tool.invoke", "card.step.after", "http.request.authed"],

@@ -39,11 +39,11 @@ From `manifest.json`:
 | `store` | Issue ↔ card mappings, PR links and the PRs & CI cache |
 | `settings` | Read the repository, project, label filter and other settings |
 | `secrets` (`github_token`) | The GitHub token, sent as the Bearer header |
-| `http` | Host `api.github.com` and the origin in setting `github_api_base` (GitHub Enterprise Server); `lan` / `loopback` for a server on the local network or this machine |
+| `http` | Host `api.github.com` and the origin in setting `github_api_base` (GitHub Enterprise Server); `lan` for a server on the local network. No `loopback`: a GitHub Enterprise Server on this machine is not supported (dropped in 1.0.1; it only served tests) |
 | `cards` | Create and update cards; `card.step.after` |
 | `user-authority` | Serve the authenticated PRs & CI routes |
 
-The operator may grant less: without the secret, the tools report `github_token cannot be read`; without `lan` / `loopback`, a GitHub Enterprise Server on a private address is refused. `GitHub API base URL` and the token can only be changed in Settings, never by the plugin.
+The operator may grant less: without the secret, the tools report `github_token cannot be read`; without `lan`, a GitHub Enterprise Server on a private address is refused; one on a loopback address (`127.0.0.1`, `localhost`) is always refused. `GitHub API base URL` and the token can only be changed in Settings, never by the plugin.
 
 ## Token Scopes
 
